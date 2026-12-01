@@ -3,58 +3,62 @@ package nangorblast.map;
 import nangorblast.core.Damageable;
 import nangorblast.core.Position;
 
-/**
- * Destructible Block (D): hancur jika terkena explosion bomb apa pun (F04.2.2).
- * Setelah hancur, tile-nya bisa dilalui dan block bisa menjatuhkan Power-Up.
- *
- * Map tidak membuat objek Power-Up sendiri. Block hanya memberi tahu apakah
- * dirinya menyimpan Remote Detonator yang dijamin (F06.3 no. 9). Pembuatan
- * Power-Up (dijamin atau peluang 30%) dilakukan PowerUpFactory milik Aquil.
- */
+// DestructibleBlock = block D, hancur kalau kena ledakan bomb jenis apa pun.
+// Setelah hancur, tile-nya bisa dilewatin dan bisa muncul power-up.
+
+// Implements Damageable biar bisa "kena damage" kayak player/enemy,
+// jadi Explosion cukup manggil takeDamage() tanpa peduli ini block atau makhluk.
+
+// Map nggak bikin objek power-up sendiri. Block cuma ngasih tau
+// "aku nyimpen Remote Detonator atau nggak". Yang bikin power-up-nya
+// PowerUpFactory punya Aquil.
 public class DestructibleBlock extends Block implements Damageable {
 
-    /** true jika block ini pasti menjatuhkan Remote Detonator saat hancur. */
+    // true kalau block ini PASTI ngedrop Remote Detonator pas hancur
+    // (spek F06.3 no. 9: tiap map minimal punya 1 Remote Detonator yang dijamin)
     private final boolean holdsRemoteDetonator;
 
+    // block D biasa (nggak nyimpen apa-apa yang dijamin)
     public DestructibleBlock(Position position) {
         this(position, false);
     }
 
+    // block D yang bisa ditandai nyimpen Remote Detonator
     public DestructibleBlock(Position position, boolean holdsRemoteDetonator) {
         super(position);
         this.holdsRemoteDetonator = holdsRemoteDetonator;
     }
 
+    // semua bomb bisa ngancurin block D
     @Override
     public boolean isDestructible() {
-        return true; // semua jenis bomb bisa menghancurkan Destructible Block
-    }
-
-    /**
-     * Dipanggil sistem explosion. Destructible Block langsung hancur
-     * dengan satu kali kena, berapa pun damage-nya.
-     *
-     * @return true jika block baru saja hancur karena serangan ini
-     */
-    @Override
-    public boolean takeDamage(int amount, long sourceId) {
-        if (!isActive()) {
-            return false;
-        }
-        deactivate();
         return true;
     }
 
+    // dipanggil pas kena ledakan
+    // block D langsung hancur sekali kena, berapa pun damage-nya
+    // return true kalau barusan hancur, false kalau udah hancur dari sebelumnya
+    @Override
+    public boolean takeDamage(int amount, long sourceId) {
+        if (!isActive()) {
+            return false; // udah hancur, nggak usah diproses lagi
+        }
+        deactivate(); // tandai block sudah hancur
+        return true;
+    }
+
+    // "hidup" = block masih utuh
     @Override
     public boolean isAlive() {
         return isActive();
     }
 
-    /** Remote Detonator yang dijamin ada di map disimpan di block ini? */
+    // dipakai Aquil buat nentuin: drop Remote Detonator (dijamin) atau acak 30%
     public boolean holdsRemoteDetonator() {
         return holdsRemoteDetonator;
     }
 
+    // salinan buat restart, tanda Remote Detonator-nya ikut disalin
     @Override
     public Block copy() {
         return new DestructibleBlock(position, holdsRemoteDetonator);

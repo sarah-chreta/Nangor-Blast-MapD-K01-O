@@ -2,22 +2,22 @@ package nangorblast.map;
 
 import nangorblast.core.Position;
 
-/**
- * Ice Tile (mekanisme khusus White Glacier, F07.3.4).
- * Player yang masuk ke tile ini terus meluncur searah gerak terakhirnya.
- * Perhitungan posisi berhentinya ada di {@link GameMap#getSlideEnd}.
- */
+// IceTile = lantai es, mekanisme khusus map White Glacier.
+// Kalau player masuk ke sini, dia bakal meluncur terus sesuai arah geraknya.
+// Ngitung player berhenti di mana ada di GameMap.getSlideEnd().
 public class IceTile extends Tile {
 
     public IceTile(Position position) {
-        super(position);
+        super(position); // panggil constructor Tile, jadi tetap bisa diinjek
     }
 
+    // bedanya sama Tile biasa cuma di sini: es itu licin
     @Override
     public boolean isSlippery() {
         return true;
     }
 
+    // es ditampilin pakai huruf I (sesuai legenda di spek)
     @Override
     public char symbol() {
         return 'I';

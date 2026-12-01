@@ -12,38 +12,42 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
-
 import nangorblast.core.Direction;
 import nangorblast.core.Position;
 
-/**
- * Grid 14 x 10 tempat permainan berlangsung.
- *
- * GameMap menyimpan dua lapisan:
- *  1. tiles  : lantai (Tile biasa atau IceTile), tidak berubah selama permainan
- *  2. blocks : block di atas lantai (Indestructible/Destructible), bisa hancur
- *
- * Posisi memakai indeks 0-based: row 0..9, col 0..13.
- * Entitas yang bergerak (player, enemy, bomb) TIDAK disimpan di sini;
- * pengecekan tabrakan dengan entitas dilakukan pemanggil (GameWorld).
- */
+// GameMap = papan permainan ukuran 14 x 10.
+
+// Isinya dua lapis:
+//   1. tiles  -> lantainya (Tile biasa / IceTile), nggak pernah berubah
+//   2. blocks -> block di atas lantai (tembok / D), bisa hancur kena bomb
+
+// Posisi pakai indeks mulai 0: row 0-9, col 0-13.
+// Player, enemy, dan bomb NGGAK disimpan di sini (itu di GameWorld punya Sarah).
+// Jadi kalau perlu ngecek "ada bomb/enemy nggak di tile ini",
+// yang manggil method harus ngasih tau lewat parameter `occupied`.
 public class GameMap {
 
+    // ukuran map sesuai spek
     public static final int WIDTH = 14;
     public static final int HEIGHT = 10;
 
-    private final String name;
-    private final char[][] layout;          // salinan layout awal, dipakai saat reset()
+    private final String name;           // nama file map, misal "map_d.txt"
+    private final char[][] layout;       // simpan layout awal, dipakai lagi pas reset()
     private final Tile[][] tiles = new Tile[HEIGHT][WIDTH];
-    // ConcurrentHashMap: block dibaca thread enemy/render dan diubah thread bomb secara bersamaan
+
+    // block disimpan pakai Map<Position, Block> biar nyari block di posisi tertentu cepat.
+    // Pakai ConcurrentHashMap karena beberapa thread akses barengan:
+    // thread bomb ngehapus block, thread enemy & render ngebaca block.
     private final Map<Position, Block> blocks = new ConcurrentHashMap<>();
 
+    // titik-titik penting di map, diisi waktu map dibangun
     private Position playerSpawn;
     private final List<Position> enemySpawns = new ArrayList<>();
     private Position bossSpawn;
     private Position exit;
 
-    /** Dibuat oleh {@link MapLoader}. Layout harus sudah berukuran 14 x 10. */
+    // constructor-nya nggak public, jadi GameMap cuma bisa dibikin lewat MapLoader
+    // (biar map yang dipakai pasti udah divalidasi)
     GameMap(String name, char[][] layout) {
         this.name = name;
         this.layout = copyOf(layout);
@@ -51,18 +55,20 @@ public class GameMap {
         buildBlocks();
     }
 
-    // ------------------------------------------------------------------ query
+    // ================= CEK-CEK POSISI =================
 
     public String getName() {
         return name;
     }
 
+    // posisi masih di dalam map atau udah keluar?
     public boolean isWithinBounds(Position pos) {
         return pos != null
                 && pos.row() >= 0 && pos.row() < HEIGHT
                 && pos.col() >= 0 && pos.col() < WIDTH;
     }
 
+    // ambil tile di posisi tertentu, kalau di luar map langsung error
     public Tile getTile(Position pos) {
         if (!isWithinBounds(pos)) {
             throw new IndexOutOfBoundsException("Posisi di luar map: " + pos);
@@ -70,61 +76,57 @@ public class GameMap {
         return tiles[pos.row()][pos.col()];
     }
 
-    /** Block aktif pada posisi tersebut (kosong jika tidak ada atau sudah hancur). */
+    // ambil block di posisi itu, tapi cuma kalau block-nya masih utuh.
+    // Pakai Optional biar nggak return null (yang manggil tinggal cek isPresent/isEmpty)
     public Optional<Block> getBlockAt(Position pos) {
         Block b = blocks.get(pos);
         return (b != null && b.isActive()) ? Optional.of(b) : Optional.empty();
     }
 
-    /**
-     * Tile bisa dipijak: di dalam map, lantainya walkable, dan tidak ada block aktif.
-     * Bomb dan enemy dicek terpisah oleh pemanggil.
-     */
+    // bisa diinjek kalau: masih di dalam map, lantainya bisa diinjek, dan nggak ada block.
+    // Bomb & enemy nggak dicek di sini, dicek sama yang manggil.
     public boolean isWalkable(Position pos) {
         return isWithinBounds(pos)
                 && getTile(pos).isWalkable()
                 && getBlockAt(pos).isEmpty();
     }
 
-    /** Explosion berhenti di sini? (di luar map atau ada block aktif). Ice tidak menghalangi. */
+    // ledakan berhenti di sini? iya kalau udah keluar map atau ada block.
+    // Es NGGAK nahan ledakan (spek F04 no. 13)
     public boolean blocksExplosion(Position pos) {
         return !isWithinBounds(pos) || getBlockAt(pos).isPresent();
     }
 
+    // tile ini es atau bukan?
     public boolean isIce(Position pos) {
         return isWithinBounds(pos) && getTile(pos).isSlippery();
     }
 
-    // ------------------------------------------------------------------ ice
+    // ================= MEKANISME ES =================
 
-    /**
-     * Menghitung posisi akhir player setelah melangkah ke {@code entered}
-     * dengan arah {@code dir} (F07.3.4).
-     *
-     * Jika {@code entered} adalah Ice Tile, player terus meluncur searah
-     * {@code dir} sampai:
-     *  - mendarat di tile biasa, atau
-     *  - tile berikutnya terhalang (block, batas map, atau entitas lain).
-     *
-     * @param entered  tile pertama yang dimasuki player (sudah dicek bisa dimasuki)
-     * @param dir      arah gerak terakhir player
-     * @param occupied mengembalikan true jika tile ditempati bomb/enemy/entitas penghalang
-     */
+    // Ngitung player bakal berhenti di mana setelah masuk ke tile `entered`.
+    // Aturan spek (F07.3.4):
+    //   - di es, player terus meluncur ke arah `dir`
+    //   - berhenti kalau udah sampai tile biasa
+    //   - atau berhenti SEBELUM penghalang (block, ujung map, bomb, enemy)
+    //
+    // `occupied` = fungsi dari pemanggil buat ngecek ada bomb/enemy di suatu tile,
+    // karena GameMap sendiri nggak tau posisi bomb/enemy.
     public Position getSlideEnd(Position entered, Direction dir, Predicate<Position> occupied) {
         Position current = entered;
-        while (isIce(current)) {
-            Position next = current.step(dir);
+        while (isIce(current)) {                        // selama masih di atas es...
+            Position next = current.step(dir);          // ...lihat tile depannya
             if (!isWalkable(next) || occupied.test(next)) {
-                break; // berhenti di tile sebelum penghalang
+                break;                                  // depannya ketutup -> berhenti di sini
             }
-            current = next;
+            current = next;                             // depannya aman -> maju terus
         }
-        return current;
+        return current;                                 // posisi akhir player
     }
 
-    // ------------------------------------------------------------------ perubahan
+    // ================= PERUBAHAN MAP =================
 
-    /** Menghapus block yang sudah hancur supaya tile-nya bisa dilalui. */
+    // dipanggil setelah block D hancur, biar tile-nya bisa dilewatin
     public void removeBlock(Position pos) {
         Block b = blocks.get(pos);
         if (b != null) {
@@ -133,17 +135,18 @@ public class GameMap {
         }
     }
 
-    /** Mengembalikan seluruh block ke kondisi awal (dipakai saat restart, F00.4). */
+    // pas restart, semua block dibangun ulang dari layout awal (spek F00.4)
     public void reset() {
         buildBlocks();
     }
 
-    // ------------------------------------------------------------------ spawn & exit
+    // ================= SPAWN & EXIT =================
 
     public Position getPlayerSpawn() {
         return playerSpawn;
     }
 
+    // dibungkus unmodifiable biar list-nya nggak bisa diubah dari luar
     public List<Position> getEnemySpawns() {
         return Collections.unmodifiableList(enemySpawns);
     }
@@ -160,33 +163,33 @@ public class GameMap {
         return Collections.unmodifiableCollection(blocks.values());
     }
 
-    /**
-     * Tile kosong terdekat yang bisa dilalui dari {@code from} (BFS),
-     * dipakai saat titik respawn sedang ditempati (F01.2.4 no. 3).
-     */
+    // Nyari tile kosong terdekat, dipakai pas respawn kalau titik spawn lagi ketutup
+    // (spek F01.2.4 no. 3).
+    // Pakai BFS: mulai dari `from`, cek tetangganya, lalu tetangganya tetangga, dst.
+    // Karena BFS nyebar rata, tile yang pertama ketemu pasti yang paling dekat.
     public Position findNearestFreeTile(Position from, Predicate<Position> occupied) {
-        Deque<Position> queue = new ArrayDeque<>();
-        Set<Position> seen = new HashSet<>();
+        Deque<Position> queue = new ArrayDeque<>();   // antrian tile yang mau dicek
+        Set<Position> seen = new HashSet<>();         // tile yang udah pernah masuk antrian
         queue.add(from);
         seen.add(from);
         while (!queue.isEmpty()) {
             Position cur = queue.poll();
             if (isWalkable(cur) && !occupied.test(cur)) {
-                return cur;
+                return cur;                           // ketemu tile kosong
             }
-            for (Direction d : Direction.values()) {
+            for (Direction d : Direction.values()) {  // masukin 4 tetangga ke antrian
                 Position n = cur.step(d);
                 if (isWithinBounds(n) && seen.add(n)) {
                     queue.add(n);
                 }
             }
         }
-        return from;
+        return from; // jaga-jaga kalau nggak ketemu sama sekali
     }
 
-    // ------------------------------------------------------------------ render
+    // ================= BUAT TAMPILAN =================
 
-    /** Simbol lapisan map pada posisi tersebut (block > exit > tile). */
+    // simbol di posisi tertentu, urutan prioritas: block -> exit -> lantai
     public char symbolAt(Position pos) {
         Optional<Block> b = getBlockAt(pos);
         if (b.isPresent()) {
@@ -198,7 +201,8 @@ public class GameMap {
         return getTile(pos).symbol();
     }
 
-    /** Grid karakter map tanpa entitas, bisa langsung dipakai Renderer/WorldSnapshot. */
+    // seluruh map dalam bentuk grid karakter, dipakai Renderer punya Sarah
+    // (belum ada player/enemy/bomb, itu ditimpa sama Renderer)
     public char[][] toCharGrid() {
         char[][] grid = new char[HEIGHT][WIDTH];
         for (int r = 0; r < HEIGHT; r++) {
@@ -209,30 +213,34 @@ public class GameMap {
         return grid;
     }
 
-    /** Layout asli dari file (dipakai validasi). */
+    // layout asli dari file, dipakai MapLoader buat validasi
     char[][] getLayout() {
         return copyOf(layout);
     }
 
-    // ------------------------------------------------------------------ pembangunan
+    // ================= MEMBANGUN MAP =================
 
+    // baca layout satu per satu, bikin tile, sekalian catat posisi P, E, B, X
     private void buildTilesAndSpawns() {
         for (int r = 0; r < HEIGHT; r++) {
             for (int c = 0; c < WIDTH; c++) {
                 Position pos = new Position(r, c);
                 char ch = layout[r][c];
+                // 'I' jadi IceTile, sisanya Tile biasa
                 tiles[r][c] = (ch == 'I') ? new IceTile(pos) : new Tile(pos);
                 switch (ch) {
                     case 'P' -> playerSpawn = pos;
                     case 'E' -> enemySpawns.add(pos);
                     case 'B' -> bossSpawn = pos;
                     case 'X' -> exit = pos;
-                    default -> { /* tile biasa / block */ }
+                    default -> { } // simbol lain nggak perlu dicatat
                 }
             }
         }
     }
 
+    // bikin semua block dari layout ('#' jadi tembok, 'D' jadi block D).
+    // Dipanggil waktu awal DAN waktu reset, makanya diawali clear().
     private void buildBlocks() {
         blocks.clear();
         Position remoteHolder = findRemoteDetonatorBlock();
@@ -241,6 +249,7 @@ public class GameMap {
                 Position pos = new Position(r, c);
                 switch (layout[r][c]) {
                     case '#' -> blocks.put(pos, new IndestructibleBlock(pos));
+                    // block D yang kepilih ditandai nyimpen Remote Detonator
                     case 'D' -> blocks.put(pos, pos.equals(remoteHolder)
                             ? new DestructibleBlock(pos, true)
                             : new DestructibleBlock(pos));
@@ -250,10 +259,9 @@ public class GameMap {
         }
     }
 
-    /**
-     * Remote Detonator dijamin ada (F06.3 no. 9): disimpan di Destructible Block
-     * yang paling dekat (jarak jalan BFS) dari spawn player.
-     */
+    // Nentuin block D mana yang nyimpen Remote Detonator (spek F06.3 no. 9).
+    // Dipilih block D yang paling dekat dari spawn player (pakai BFS),
+    // biar player pasti bisa dapet.
     private Position findRemoteDetonatorBlock() {
         if (playerSpawn == null) {
             return null;
@@ -265,10 +273,11 @@ public class GameMap {
         while (!queue.isEmpty()) {
             Position cur = queue.poll();
             if (layout[cur.row()][cur.col()] == 'D') {
-                return cur;
+                return cur; // block D pertama yang ketemu = yang paling dekat
             }
             for (Direction d : Direction.values()) {
                 Position n = cur.step(d);
+                // tembok '#' nggak bisa dilewati, jadi nggak dimasukin antrian
                 if (isWithinBounds(n) && layout[n.row()][n.col()] != '#' && seen.add(n)) {
                     queue.add(n);
                 }
@@ -277,6 +286,7 @@ public class GameMap {
         return null;
     }
 
+    // bikin salinan array 2D, biar layout asli nggak keubah dari luar
     private static char[][] copyOf(char[][] src) {
         char[][] out = new char[src.length][];
         for (int i = 0; i < src.length; i++) {

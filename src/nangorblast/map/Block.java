@@ -3,33 +3,33 @@ package nangorblast.map;
 import nangorblast.core.Entity;
 import nangorblast.core.Position;
 
-/**
- * Block yang berdiri di atas tile. Selama masih aktif, block menghalangi
- * pergerakan player/enemy dan menghentikan penyebaran explosion (F04.2).
- */
+// Block = benda yang berdiri di atas tile (tembok # atau block D).
+// Selama block masih ada, player/enemy nggak bisa lewat dan ledakan berhenti di sini.
+// Dibuat abstract karena nggak ada "block polos", pasti salah satu dari
+// IndestructibleBlock atau DestructibleBlock.
 public abstract class Block extends Entity {
 
     protected Block(Position position) {
-        super(position);
+        super(position); // posisi disimpan di Entity (punya Sarah)
     }
 
-    /**
-     * Apakah block ini bisa dihancurkan explosion.
-     * Dipanggil oleh Explosion (bagian Aquil) saat ledakan mengenai block.
-     */
+    // bisa dihancurin ledakan atau nggak?
+    // tiap jenis block jawabannya beda, jadi dibikin abstract
+    // dipanggil sama Explosion (bagian Aquil) pas ledakan kena block
     public abstract boolean isDestructible();
 
-    /** Salinan block dalam kondisi awal, dipakai saat restart. */
+    // bikin salinan block dalam kondisi awal, dipakai pas restart game
     public abstract Block copy();
 
-    /** Block selalu menghentikan explosion selama masih aktif. */
+    // selama block masih aktif (belum hancur), ledakan berhenti di sini
     public boolean stopsExplosion() {
         return isActive();
     }
 
-    /** Block statis, tidak punya logika per frame. */
+    // Entity wajib punya update(), tapi block itu diam aja
+    // jadi isinya kosong
     @Override
     public void update(double deltaSeconds) {
-        // tidak ada perubahan per frame
+        // block nggak berubah tiap frame
     }
 }
