@@ -8,19 +8,11 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/**
- * Coordinates context-dependent enemy updates from the game loop.
- *
- * <p>The engine supplies the current player position and a map collision
- * predicate on every tick. It rejects out-of-bounds, non-walkable, and
- * occupied intermediate tiles. Allow the player tile so an enemy can reach
- * the player and report contact. Boss plans resolve when warnings end.</p>
- */
+
 public final class EnemyLoop {
     private EnemyLoop() {
     }
 
-    /** Applies a completed Mantis attack plan to the game world. */
     @FunctionalInterface
     public interface BossAttackResolver {
         void resolve(
@@ -29,32 +21,10 @@ public final class EnemyLoop {
         );
     }
 
-    /** Applies contact damage and removes or deactivates the Hatchling after contact. */
     @FunctionalInterface
     public interface HatchlingContactHandler {
         void onContact(Hatchling hatchling);
     }
-
-    /**
-     * Updates one stable snapshot of the enemy collection.
-     *
-     * <p>NormalEnemy and Hatchling receive their required per-tick context.
-     * Mantis warnings are advanced, ready plans are resolved, and idle bosses
-     * select a new eligible pattern. Other Enemy subclasses use update().</p>
-     *
-     * @param enemies current world enemies; newly spawned enemies start updating
-     *                on the next tick
-     * @param deltaSeconds elapsed simulation time, finite and non-negative
-     * @param playerPosition current player tile
-     * @param canEnter map and occupancy rule for intermediate movement tiles;
-     *                 it must reject out-of-bounds and blocked intermediate tiles;
-     *                 allow the player tile so enemies can reach/contact the player
-     * @param attackContextFactory builds fresh free-spawn and wall-path data
-     *                              for an idle Mantis
-     * @param attackResolver applies the plan's affected tiles, movement, and
-     *                       summon effect synchronously
-     * @param hatchlingContactHandler applies contact damage to the player
-     */
     public static void update(
             Collection<? extends Enemy> enemies,
             double deltaSeconds,
