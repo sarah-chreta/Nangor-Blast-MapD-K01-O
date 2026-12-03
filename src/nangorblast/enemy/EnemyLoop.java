@@ -12,9 +12,9 @@ import java.util.function.Predicate;
  * Coordinates context-dependent enemy updates from the game loop.
  *
  * <p>The engine supplies the current player position and a map collision
- * predicate on every tick. The predicate must reject out-of-bounds,
- * non-walkable, and occupied tiles. Boss plans are resolved synchronously
- * before the boss enters its cooldown.</p>
+ * predicate on every tick. It rejects out-of-bounds, non-walkable, and
+ * occupied intermediate tiles. Allow the player tile so an enemy can reach
+ * the player and report contact. Boss plans resolve when warnings end.</p>
  */
 public final class EnemyLoop {
     private EnemyLoop() {
