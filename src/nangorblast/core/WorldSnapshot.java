@@ -34,6 +34,8 @@ public record WorldSnapshot(
                            int health, int maxHealth, int phase,
                            boolean vulnerable, boolean warning,
                            double cooldownRemaining,
+                           double warningRemaining,
+                           double vulnerableRemaining,
                            List<Position> warningTiles,
                            List<Position> activeTiles,
                            String attackName) { }
