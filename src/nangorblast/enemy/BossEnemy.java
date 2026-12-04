@@ -21,10 +21,7 @@ public abstract class BossEnemy extends Enemy {
             Direction direction
     ) {
         super(position, maxHealth, speed, scoreValue);
-        this.direction = Objects.requireNonNull(
-                direction,
-                "direction cannot be null"
-        );
+        this.direction = Objects.requireNonNull(direction, "direction cannot be null");
     }
 
     public synchronized int getCurrentPhase() {
@@ -36,10 +33,7 @@ public abstract class BossEnemy extends Enemy {
     }
 
     public synchronized void setDirection(Direction direction) {
-        this.direction = Objects.requireNonNull(
-                direction,
-                "direction cannot be null"
-        );
+        this.direction = Objects.requireNonNull(direction, "direction cannot be null");
     }
 
     public synchronized boolean isOnCooldown() {
@@ -50,34 +44,25 @@ public abstract class BossEnemy extends Enemy {
         return cooldownRemaining;
     }
 
+    public synchronized double getVulnerableRemaining() {
+        return vulnerableRemaining;
+    }
+
     public synchronized boolean isVulnerable() {
         return vulnerableRemaining > 0 && isAlive();
     }
 
-    protected synchronized void startAttackCooldown(
-            boolean vulnerableAfterAttack
-    ) {
+    protected synchronized void startAttackCooldown(boolean vulnerableAfterAttack) {
         cooldownRemaining = COOLDOWN_SECONDS;
-        vulnerableRemaining = vulnerableAfterAttack
-                ? VULNERABLE_SECONDS
-                : 0;
+        vulnerableRemaining = vulnerableAfterAttack ? VULNERABLE_SECONDS : 0;
     }
 
     protected synchronized void updateBossTimers(double deltaSeconds) {
         if (!Double.isFinite(deltaSeconds) || deltaSeconds < 0) {
-            throw new IllegalArgumentException(
-                    "deltaSeconds must be finite and non-negative"
-            );
+            throw new IllegalArgumentException("deltaSeconds must be finite and non-negative");
         }
-
-        cooldownRemaining = Math.max(
-                0,
-                cooldownRemaining - deltaSeconds
-        );
-        vulnerableRemaining = Math.max(
-                0,
-                vulnerableRemaining - deltaSeconds
-        );
+        cooldownRemaining = Math.max(0, cooldownRemaining - deltaSeconds);
+        vulnerableRemaining = Math.max(0, vulnerableRemaining - deltaSeconds);
     }
 
     @Override
@@ -85,7 +70,6 @@ public abstract class BossEnemy extends Enemy {
         if (!isVulnerable()) {
             return false;
         }
-
         return super.takeDamage(amount, sourceId);
     }
 }
