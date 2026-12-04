@@ -41,14 +41,9 @@ import nangorblast.exception.NangorBlastException;
 import nangorblast.input.PlayerCommand;
 import nangorblast.map.GameMap;
 
-// Spek F09.3. Mesin permainan: tiga thread pekerja yang jalan paralel sesuai
+// Mesin permainan: tiga thread pekerja yang jalan paralel sesuai
 // flowchart Game Process di spek, ditambah Swing EDT sebagai penghasil input
-// dan penggambar layar.
-//
-//   Thread "nb-game-loop"  : perintah pemain, aksi player, timer, cek akhir
-//   Thread "nb-enemy-loop" : pergerakan Normal Enemy dan pola serangan Boss
-//   Thread "nb-bombmap"    : sumbu bomb, Explosion, dan mekanisme lingkungan
-//   Swing EDT              : nulis perintah ke antrean dan nggambar layar
+// dan penggambar layar
 //
 // Semua thread ngambil waktu dari GameClock yang sama, jadi pause ngebekuin
 // semuanya serentak tanpa tiap bagian perlu tahu soal pause.
@@ -93,7 +88,7 @@ public final class GameEngine {
 
     public void setOnStateChanged(Runnable r) { this.onStateChanged = r; }
 
-    // ================= SIKLUS HIDUP =================
+    // SIKLUS HIDUP 
 
     public void startNewGame() throws NangorBlastException {
         stop();
@@ -527,7 +522,7 @@ public final class GameEngine {
         }
     }
 
-    // ================= SPEK F09.4: KONDISI AKHIR =================
+    // ================= KONDISI AKHIR =================
 
     private void checkGameOver() {
         Player player = world.getPlayer();

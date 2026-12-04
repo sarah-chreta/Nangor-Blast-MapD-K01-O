@@ -21,12 +21,11 @@ import nangorblast.map.GameMap;
 // Ngitung area ledakan dan nerapin akibatnya.
 //
 // Aturan penyebaran yang dijaga di sini:
-//   - nyebar ke atas, bawah, kiri, kanan, plus tile tengahnya
-//   - Indestructible Block nahan; tile-nya BUKAN bagian area ledakan
-//   - Destructible Block hancur, ledakan berhenti, dan tile-nya juga BUKAN
-//     bagian area ledakan
-//   - Ice Tile nggak nahan penyebaran sama sekali
-//   - rantai ledakan micu bomb lain, dan dibatasi biar game nggak macet
+// - nyebar ke atas, bawah, kiri, kanan, plus tile tengahnya
+// - Indestructible Block nahan; tile-nya BUKAN bagian area ledakan
+// - Destructible Block hancur, ledakan berhenti, dan tile-nya juga BUKAN bagian area ledakan
+// - Ice Tile nggak nahan penyebaran sama sekali
+// - rantai ledakan micu bomb lain, dan dibatasi biar game nggak macet
 public final class ExplosionResolver {
 
     // Batas rantai dalam satu aktivasi, mencegah permainan macet.
